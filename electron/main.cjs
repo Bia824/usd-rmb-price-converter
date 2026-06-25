@@ -2,12 +2,15 @@ const { app, BrowserWindow, shell } = require("electron");
 const path = require("path");
 
 function createWindow() {
+  const iconPath = path.join(__dirname, "..", "assets", "app-icon.ico");
+
   const win = new BrowserWindow({
     width: 1180,
     height: 760,
     minWidth: 960,
     minHeight: 640,
     title: "USD RMB Price Converter",
+    icon: iconPath,
     backgroundColor: "#8acaa5",
     autoHideMenuBar: true,
     webPreferences: {
