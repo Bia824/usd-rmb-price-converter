@@ -199,6 +199,25 @@ h1 {
   line-height: 1.7;
 }
 
+.update-panel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+
+.update-panel .secondary-button {
+  min-width: 130px;
+  padding: 0 20px;
+}
+
+.update-panel span {
+  color: rgba(91, 75, 56, 0.82);
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+
 .workspace-card {
   padding: 24px;
   border: 1px solid rgba(123, 105, 84, 0.12);

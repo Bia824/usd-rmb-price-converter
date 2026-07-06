@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import { ParsedQuoteRow, TEXT_QUOTE_HEADERS, parseTextQuotes } from "./textQuotes";
 
@@ -20,6 +20,20 @@ type ConvertedColumn = {
   columnLabel: string;
   headerText: string;
 };
+
+type UpdateStatusPayload = {
+  type: "checking" | "available" | "not-available" | "downloaded" | "error";
+  message: string;
+};
+
+declare global {
+  interface Window {
+    priceConverterUpdater?: {
+      checkForUpdates: () => Promise<{ ok: boolean; message: string }>;
+      onUpdateStatus: (callback: (payload: UpdateStatusPayload) => void) => () => void;
+    };
+  }
+}
 
 const DEFAULT_RATE = 6.6;
 const OUTPUT_HEADER = "RMB Price / 人民币价格";
@@ -565,9 +579,25 @@ function App() {
   const [textQuoteSkipped, setTextQuoteSkipped] = useState<Array<{ lineNumber: number; text: string; reason: string }>>([]);
   const [textQuoteStatus, setTextQuoteStatus] = useState("");
   const [textQuoteError, setTextQuoteError] = useState("");
+  const [updateStatus, setUpdateStatus] = useState("");
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
 
   const manualRateNumber = useMemo(() => Number(manualRate), [manualRate]);
   const excelRateNumber = useMemo(() => Number(excelRate), [excelRate]);
+  const canCheckUpdates = Boolean(window.priceConverterUpdater);
+
+  useEffect(() => {
+    const removeListener = window.priceConverterUpdater?.onUpdateStatus((payload) => {
+      setUpdateStatus(payload.message);
+      if (payload.type !== "checking" && payload.type !== "available") {
+        setIsCheckingUpdate(false);
+      }
+    });
+
+    return () => {
+      removeListener?.();
+    };
+  }, []);
 
   const handleManualConvert = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -738,6 +768,19 @@ function App() {
     setTextQuoteStatus(`已下载 ${textQuoteRows.length} 条报价。`);
   };
 
+  const handleCheckUpdates = async () => {
+    if (!window.priceConverterUpdater) return;
+
+    setIsCheckingUpdate(true);
+    setUpdateStatus("正在检查更新...");
+
+    const result = await window.priceConverterUpdater.checkForUpdates();
+    setUpdateStatus(result.message);
+    if (!result.ok) {
+      setIsCheckingUpdate(false);
+    }
+  };
+
   return (
     <div className="app-layout">
       <aside className="side-nav">
@@ -769,6 +812,14 @@ function App() {
           <p className="eyebrow">Local browser tool</p>
           <h1>USD / RMB Price Converter</h1>
           <p className="subtitle">手动换算和 Excel 批量转换都在本地浏览器完成，不上传服务器。</p>
+          {canCheckUpdates && (
+            <div className="update-panel">
+              <button className="secondary-button" type="button" disabled={isCheckingUpdate} onClick={handleCheckUpdates}>
+                {isCheckingUpdate ? "检查中..." : "检查更新"}
+              </button>
+              {updateStatus && <span>{updateStatus}</span>}
+            </div>
+          )}
         </header>
 
         <section className="workspace-card">
