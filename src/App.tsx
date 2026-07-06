@@ -1,5 +1,6 @@
 import { ChangeEvent, FormEvent, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
+import { ParsedQuoteRow, TEXT_QUOTE_HEADERS, parseTextQuotes } from "./textQuotes";
 
 type Direction = "usd-to-rmb" | "rmb-to-usd";
 
@@ -133,6 +134,45 @@ const getBaseName = (filename: string) => filename.replace(/\.[^.]+$/, "");
 const makeDownloadName = (filename: string) => {
   const stamp = new Date().toISOString().slice(0, 10);
   return `${getBaseName(filename)}_RMB_${stamp}.xlsx`;
+};
+
+const makeTextQuoteDownloadName = () => {
+  const stamp = new Date().toISOString().slice(0, 10);
+  return `文字报价_${stamp}.xlsx`;
+};
+
+const createTextQuoteWorkbookBlob = (rows: ParsedQuoteRow[]) => {
+  const data = rows.map((row) => ({
+    品类: row.category,
+    型号: row.model,
+    内存: row.storage,
+    要求: row.requirement,
+    价格: row.price,
+    数量: row.quantity,
+    原文: row.original,
+  }));
+  const worksheet = XLSX.utils.json_to_sheet(data, { header: TEXT_QUOTE_HEADERS });
+  worksheet["!cols"] = [
+    { wch: 10 },
+    { wch: 22 },
+    { wch: 12 },
+    { wch: 18 },
+    { wch: 10 },
+    { wch: 8 },
+    { wch: 42 },
+  ];
+
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, "文字报价");
+  const output = XLSX.write(workbook, {
+    bookType: "xlsx",
+    type: "array",
+    cellStyles: true,
+  });
+
+  return new Blob([output], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
 };
 
 const getColumnStats = (worksheet: XLSX.WorkSheet, range: XLSX.Range, colIndex: number) => {
@@ -520,6 +560,12 @@ function App() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isConverting, setIsConverting] = useState(false);
 
+  const [textQuoteInput, setTextQuoteInput] = useState("");
+  const [textQuoteRows, setTextQuoteRows] = useState<ParsedQuoteRow[]>([]);
+  const [textQuoteSkipped, setTextQuoteSkipped] = useState<Array<{ lineNumber: number; text: string; reason: string }>>([]);
+  const [textQuoteStatus, setTextQuoteStatus] = useState("");
+  const [textQuoteError, setTextQuoteError] = useState("");
+
   const manualRateNumber = useMemo(() => Number(manualRate), [manualRate]);
   const excelRateNumber = useMemo(() => Number(excelRate), [excelRate]);
 
@@ -652,6 +698,45 @@ function App() {
     }
   };
 
+  const handleTextQuoteParse = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setTextQuoteStatus("");
+    setTextQuoteError("");
+
+    const result = parseTextQuotes(textQuoteInput);
+    setTextQuoteRows(result.rows);
+    setTextQuoteSkipped(result.skipped);
+
+    if (result.rows.length === 0) {
+      setTextQuoteError("没有识别到可导出的报价，请确认每条报价里包含价格。");
+      return;
+    }
+
+    const skippedText = result.skipped.length > 0 ? `，跳过 ${result.skipped.length} 行` : "";
+    setTextQuoteStatus(`已识别 ${result.rows.length} 条报价${skippedText}，请检查预览后下载 Excel。`);
+  };
+
+  const handleTextQuoteDownload = () => {
+    setTextQuoteStatus("");
+    setTextQuoteError("");
+
+    if (textQuoteRows.length === 0) {
+      setTextQuoteError("请先解析报价，再下载 Excel。");
+      return;
+    }
+
+    const blob = createTextQuoteWorkbookBlob(textQuoteRows);
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = makeTextQuoteDownloadName();
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+    setTextQuoteStatus(`已下载 ${textQuoteRows.length} 条报价。`);
+  };
+
   return (
     <div className="app-layout">
       <aside className="side-nav">
@@ -666,6 +751,7 @@ function App() {
         <div className="nav-group-title">基础工具</div>
         <nav className="nav-list" aria-label="Tool sections">
           <a className="nav-item active" href="#number-converter">数字转换</a>
+          <a className="nav-item" href="#text-quote-converter">文字报价转表格</a>
           <a className="nav-item" href="#excel-converter">Excel 文件转换</a>
           <a className="nav-item" href="#excel-converter">候选价格列</a>
           <a className="nav-item" href="#excel-converter">转换下载</a>
@@ -687,7 +773,7 @@ function App() {
         <section className="workspace-card">
           <div className="workspace-title">
             <h2>价格转换工作台</h2>
-            <span>2 tools</span>
+            <span>3 tools</span>
           </div>
 
           <div className="tool-grid">
@@ -734,6 +820,81 @@ function App() {
               </button>
 
               <output className="result-box">{manualResult ?? "转换结果会显示在这里。"}</output>
+            </form>
+
+            <form className="panel text-quote-panel" id="text-quote-converter" onSubmit={handleTextQuoteParse}>
+              <div className="panel-heading">
+                <h3>文字报价转表格</h3>
+                <p>粘贴微信或聊天里的文字报价，自动拆成型号、内存、要求、价格和数量。</p>
+              </div>
+
+              <label className="field">
+                <span>文字报价</span>
+                <textarea
+                  placeholder={`例如：
+S10e¥800
+S24+:512g¥2750
+Iwatch ultra 2 49mm 3000¥ 5 pieces`}
+                  value={textQuoteInput}
+                  onChange={(event) => setTextQuoteInput(event.target.value)}
+                />
+              </label>
+
+              <div className="button-row">
+                <button className="primary-button" type="submit">
+                  解析报价
+                </button>
+                <button className="secondary-button" type="button" onClick={handleTextQuoteDownload}>
+                  下载 Excel
+                </button>
+              </div>
+
+              {textQuoteStatus && <div className="success-message">{textQuoteStatus}</div>}
+              {textQuoteError && <div className="error-message">{textQuoteError}</div>}
+
+              {textQuoteRows.length > 0 && (
+                <div className="quote-preview">
+                  <div className="detected-header">
+                    <strong>解析预览</strong>
+                    <span>{textQuoteRows.length} 条</span>
+                  </div>
+                  <div className="quote-table-wrap">
+                    <table className="quote-table">
+                      <thead>
+                        <tr>
+                          {TEXT_QUOTE_HEADERS.map((header) => (
+                            <th key={header}>{header}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {textQuoteRows.map((row, index) => (
+                          <tr key={`${row.original}-${index}`}>
+                            <td>{row.category}</td>
+                            <td>{row.model}</td>
+                            <td>{row.storage}</td>
+                            <td>{row.requirement}</td>
+                            <td>{row.price}</td>
+                            <td>{row.quantity}</td>
+                            <td>{row.original}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {textQuoteSkipped.length > 0 && (
+                <div className="skipped-panel">
+                  <strong>跳过的行</strong>
+                  {textQuoteSkipped.map((item) => (
+                    <span key={`${item.lineNumber}-${item.text}`}>
+                      第 {item.lineNumber} 行：{item.reason}（{item.text}）
+                    </span>
+                  ))}
+                </div>
+              )}
             </form>
 
             <form className="panel" id="excel-converter" onSubmit={handleExcelConvert}>

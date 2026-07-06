@@ -40,7 +40,8 @@ body::before {
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
 }
 
@@ -233,7 +234,7 @@ h1 {
 
 .tool-grid {
   display: grid;
-  grid-template-columns: minmax(280px, 0.78fr) minmax(360px, 1.22fr);
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   gap: 22px;
   align-items: start;
 }
@@ -281,7 +282,8 @@ h1 {
 }
 
 .field input,
-.field select {
+.field select,
+.field textarea {
   width: 100%;
   min-height: 46px;
   border: 2px solid #e5dccd;
@@ -297,9 +299,22 @@ h1 {
 }
 
 .field input:focus,
-.field select:focus {
+.field select:focus,
+.field textarea:focus {
   border-color: #25bdb0;
   box-shadow: 0 0 0 4px rgba(37, 189, 176, 0.14);
+}
+
+.field textarea {
+  min-height: 180px;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.button-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .primary-button {
@@ -333,12 +348,34 @@ h1 {
   opacity: 0.62;
 }
 
+.secondary-button {
+  min-height: 48px;
+  border: 2px solid #d9ccba;
+  border-radius: 999px;
+  background: #fffdf6;
+  color: #735b43;
+  cursor: pointer;
+  font-weight: 900;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.secondary-button:hover {
+  border-color: #25bdb0;
+  box-shadow: 0 0 0 4px rgba(37, 189, 176, 0.12);
+  transform: translateY(-1px);
+}
+
 .result-box,
 .hint-box,
 .success-message,
 .error-message,
 .file-pill,
-.detected-panel {
+.detected-panel,
+.quote-preview,
+.skipped-panel {
   border-radius: 14px;
   padding: 14px;
   line-height: 1.6;
@@ -391,6 +428,61 @@ h1 {
   background: #fffefa;
   padding: 0;
   overflow: hidden;
+}
+
+.quote-preview {
+  border: 1px solid #eadfcd;
+  background: #fffefa;
+  padding: 0;
+  overflow: hidden;
+}
+
+.quote-table-wrap {
+  overflow: auto;
+  max-height: 320px;
+}
+
+.quote-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  color: #6b553f;
+  font-size: 0.84rem;
+}
+
+.quote-table th,
+.quote-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid #f0e8db;
+  text-align: left;
+  vertical-align: top;
+}
+
+.quote-table th {
+  position: sticky;
+  top: 0;
+  background: #fff8e8;
+  color: #765f48;
+  font-weight: 900;
+}
+
+.quote-table td {
+  max-width: 220px;
+  word-break: break-word;
+}
+
+.skipped-panel {
+  display: grid;
+  gap: 6px;
+  border: 1px dashed #e3c199;
+  background: #fff8eb;
+  color: #8c6f4d;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.skipped-panel strong {
+  color: #765f48;
 }
 
 .detected-header {
