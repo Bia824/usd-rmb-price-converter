@@ -1,6 +1,6 @@
 {
   "name": "usd-rmb-price-converter",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -17,6 +17,13 @@
     "directories": {
       "output": "release"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Bia824",
+        "repo": "usd-rmb-price-converter"
+      }
+    ],
     "files": [
       "dist/**/*",
       "electron/**/*",
@@ -54,6 +61,7 @@
     }
   },
   "dependencies": {
+    "electron-updater": "^6.8.9",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "xlsx": "^0.18.5"
