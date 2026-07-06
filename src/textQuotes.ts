@@ -3,7 +3,7 @@ export type ParsedQuoteRow = {
   model: string;
   storage: string;
   requirement: string;
-  price: number;
+  price: number | "";
   quantity: number | "";
   original: string;
 };
@@ -253,11 +253,9 @@ const inferModel = (line: string, storage: string, storageMatchedText: string, p
   return model || storage;
 };
 
-export const parseTextQuoteLine = (line: string): ParsedQuoteRow | null => {
+export const parseTextQuoteLine = (line: string): ParsedQuoteRow => {
   const original = normalizeLine(line);
   const priceResult = extractPrice(original);
-  if (!priceResult) return null;
-
   const quantityResult = extractQuantity(original);
   const storageResult = extractStorage(original);
   const requirement = extractRequirement(original);
@@ -265,7 +263,7 @@ export const parseTextQuoteLine = (line: string): ParsedQuoteRow | null => {
     original,
     storageResult.storage,
     storageResult.matchedText,
-    priceResult.matchedText,
+    priceResult?.matchedText ?? "",
     quantityResult.matchedText,
   );
 
@@ -274,7 +272,7 @@ export const parseTextQuoteLine = (line: string): ParsedQuoteRow | null => {
     model,
     storage: storageResult.storage,
     requirement,
-    price: priceResult.price,
+    price: priceResult?.price ?? "",
     quantity: quantityResult.quantity,
     original,
   };
@@ -286,16 +284,7 @@ export const parseTextQuotes = (text: string): TextQuoteParseResult => {
 
   prepareQuoteLines(text).flatMap(splitQuoteEntries).forEach((line) => {
     const row = parseTextQuoteLine(line.text);
-    if (row) {
-      rows.push(row);
-      return;
-    }
-
-    skipped.push({
-      lineNumber: line.lineNumber,
-      text: line.text,
-      reason: "未识别到价格",
-    });
+    rows.push(row);
   });
 
   return { rows, skipped };

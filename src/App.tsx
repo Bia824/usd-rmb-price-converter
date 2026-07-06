@@ -708,12 +708,13 @@ function App() {
     setTextQuoteSkipped(result.skipped);
 
     if (result.rows.length === 0) {
-      setTextQuoteError("没有识别到可导出的报价，请确认每条报价里包含价格。");
+      setTextQuoteError("没有可导出的内容，请先粘贴文字报价。");
       return;
     }
 
-    const skippedText = result.skipped.length > 0 ? `，跳过 ${result.skipped.length} 行` : "";
-    setTextQuoteStatus(`已识别 ${result.rows.length} 条报价${skippedText}，请检查预览后下载 Excel。`);
+    const blankPriceCount = result.rows.filter((row) => row.price === "").length;
+    const blankPriceText = blankPriceCount > 0 ? `，其中 ${blankPriceCount} 条价格为空` : "";
+    setTextQuoteStatus(`已整理 ${result.rows.length} 条报价${blankPriceText}，请检查预览后下载 Excel。`);
   };
 
   const handleTextQuoteDownload = () => {
