@@ -26,6 +26,9 @@ const normalizeLine = (value: string) =>
 
 const parseNumber = (value: string) => Number(value.replace(/,/g, ""));
 
+const isYearLikeModelNumber = (value: number) =>
+  Number.isInteger(value) && value >= 1900 && value <= 2099;
+
 const STORAGE_NUMBERS = ["16", "32", "64", "128", "256", "512", "1024"];
 const STORAGE_NUMBER_PATTERN = "(?:16|32|64|128|256|512|1024)";
 const MEMORY_COMBO_PATTERN = "(?:4|6|8|9|10|12|16|18|24)\\s*\\+\\s*(?:64|128|256|512|1024)";
@@ -107,6 +110,7 @@ const extractPrice = (line: string) => {
         isSize: /^\s*mm\b/i.test(after),
         isQuantity: /^\s*(?:pcs?|pieces?)\b/i.test(after),
         isModelCode: /[A-Za-z]-?$/.test(before) || /^-?[A-Za-z]/.test(after),
+        isYearLikeModelNumber: isYearLikeModelNumber(value),
       };
     })
     .filter((candidate) =>
@@ -115,7 +119,8 @@ const extractPrice = (line: string) => {
       !candidate.isStorage &&
       !candidate.isSize &&
       !candidate.isQuantity &&
-      !candidate.isModelCode,
+      !candidate.isModelCode &&
+      !candidate.isYearLikeModelNumber,
     );
 
   return candidates[candidates.length - 1] ?? null;
@@ -241,7 +246,9 @@ const inferModel = (line: string, storage: string, storageMatchedText: string, p
   model = collapseRepeatedModelSegments(model);
 
   if (/\bipad\b/i.test(line)) {
-    const match = line.match(/\bipad\s+\d+/i);
+    const match = line.match(
+      /\b(?:apple\s+)?ipad\b(?:\s+(?!\d+\s*(?:gb|g|tb)\b)(?!wi-?fi\b)(?!cell(?:ular)?\b)[A-Za-z0-9.()]+)+/i,
+    );
     if (match) return normalizeSpaces(match[0]);
   }
 
