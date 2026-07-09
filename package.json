@@ -1,6 +1,6 @@
 {
   "name": "usd-rmb-price-converter",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -30,6 +30,12 @@
       "assets/**/*",
       "package.json"
     ],
+    "extraResources": [
+      {
+        "from": "electron/app-update.yml",
+        "to": "app-update.yml"
+      }
+    ],
     "win": {
       "icon": "assets/app-icon.ico",
       "target": [
@@ -48,10 +54,10 @@
       ]
     },
     "portable": {
-      "artifactName": "${productName}-${version}-${arch}-Portable.${ext}"
+      "artifactName": "USD-RMB-Price-Converter-${version}-${arch}-Portable.${ext}"
     },
     "nsis": {
-      "artifactName": "${productName}-${version}-${arch}-Setup.${ext}",
+      "artifactName": "USD-RMB-Price-Converter-${version}-${arch}-Setup.${ext}",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
