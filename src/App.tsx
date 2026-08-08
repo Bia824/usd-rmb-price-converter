@@ -3,6 +3,18 @@ import * as XLSX from "xlsx";
 import { ParsedQuoteRow, TEXT_QUOTE_HEADERS, parseTextQuotes } from "./textQuotes";
 
 type Direction = "usd-to-rmb" | "rmb-to-usd";
+type ToolPage = "number-converter" | "text-quote-converter" | "excel-converter";
+
+const TOOL_PAGE_TITLES: Record<ToolPage, string> = {
+  "number-converter": "数字转换",
+  "text-quote-converter": "文字报价转表格",
+  "excel-converter": "表格美金转人民币",
+};
+
+const getToolPageFromHash = (): ToolPage => {
+  const hash = window.location.hash.slice(1);
+  return hash in TOOL_PAGE_TITLES ? (hash as ToolPage) : "number-converter";
+};
 
 type PriceColumnCandidate = {
   id: string;
@@ -560,6 +572,7 @@ const convertWorkbook = async (file: File, rate: number, selectedIds: Set<string
 };
 
 function App() {
+  const [activeTool, setActiveTool] = useState<ToolPage>(getToolPageFromHash);
   const [amount, setAmount] = useState("");
   const [direction, setDirection] = useState<Direction>("usd-to-rmb");
   const [manualRate, setManualRate] = useState(String(DEFAULT_RATE));
@@ -597,6 +610,12 @@ function App() {
     return () => {
       removeListener?.();
     };
+  }, []);
+
+  useEffect(() => {
+    const handleHashChange = () => setActiveTool(getToolPageFromHash());
+    window.addEventListener("hashchange", handleHashChange);
+    return () => window.removeEventListener("hashchange", handleHashChange);
   }, []);
 
   const handleManualConvert = (event: FormEvent<HTMLFormElement>) => {
@@ -794,11 +813,16 @@ function App() {
 
         <div className="nav-group-title">基础工具</div>
         <nav className="nav-list" aria-label="Tool sections">
-          <a className="nav-item active" href="#number-converter">数字转换</a>
-          <a className="nav-item" href="#text-quote-converter">文字报价转表格</a>
-          <a className="nav-item" href="#excel-converter">Excel 文件转换</a>
-          <a className="nav-item" href="#excel-converter">候选价格列</a>
-          <a className="nav-item" href="#excel-converter">转换下载</a>
+          {(Object.entries(TOOL_PAGE_TITLES) as Array<[ToolPage, string]>).map(([tool, title]) => (
+            <a
+              className={`nav-item${activeTool === tool ? " active" : ""}`}
+              href={`#${tool}`}
+              key={tool}
+              onClick={() => setActiveTool(tool)}
+            >
+              {title}
+            </a>
+          ))}
         </nav>
 
         <div className="nav-group-title">识别能力</div>
@@ -808,28 +832,22 @@ function App() {
       </aside>
 
       <main className="app-shell">
-        <header className="page-header">
-          <p className="eyebrow">Local browser tool</p>
-          <h1>USD / RMB Price Converter</h1>
-          <p className="subtitle">手动换算和 Excel 批量转换都在本地浏览器完成，不上传服务器。</p>
-          {canCheckUpdates && (
-            <div className="update-panel">
-              <button className="secondary-button" type="button" disabled={isCheckingUpdate} onClick={handleCheckUpdates}>
-                {isCheckingUpdate ? "检查中..." : "检查更新"}
-              </button>
-              {updateStatus && <span>{updateStatus}</span>}
-            </div>
-          )}
-        </header>
-
         <section className="workspace-card">
           <div className="workspace-title">
-            <h2>价格转换工作台</h2>
-            <span>3 tools</span>
+            <h2>{TOOL_PAGE_TITLES[activeTool]}</h2>
+            <span>当前工具</span>
+            {canCheckUpdates && (
+              <div className="update-panel">
+                <button className="secondary-button" type="button" disabled={isCheckingUpdate} onClick={handleCheckUpdates}>
+                  {isCheckingUpdate ? "检查中..." : "检查更新"}
+                </button>
+                {updateStatus && <span>{updateStatus}</span>}
+              </div>
+            )}
           </div>
 
           <div className="tool-grid">
-            <form className="panel" id="number-converter" onSubmit={handleManualConvert}>
+            <form className={`panel${activeTool === "number-converter" ? "" : " is-hidden"}`} id="number-converter" onSubmit={handleManualConvert}>
               <div className="panel-heading">
                 <h3>数字转换</h3>
                 <p>输入金额，选择方向后按当前汇率换算。</p>
@@ -874,8 +892,9 @@ function App() {
               <output className="result-box">{manualResult ?? "转换结果会显示在这里。"}</output>
             </form>
 
-            <form className="panel text-quote-panel" id="text-quote-converter" onSubmit={handleTextQuoteParse}>
-              <div className="panel-heading">
+            <form className={`panel text-quote-panel${activeTool === "text-quote-converter" ? "" : " is-hidden"}`} id="text-quote-converter" onSubmit={handleTextQuoteParse}>
+              <div className="text-quote-entry">
+                <div className="panel-heading">
                 <h3>文字报价转表格</h3>
                 <p>粘贴微信或聊天里的文字报价，自动拆成型号、内存、要求、价格和数量。</p>
               </div>
@@ -901,6 +920,9 @@ Iwatch ultra 2 49mm 3000¥ 5 pieces`}
                 </button>
               </div>
 
+              </div>
+
+              <div className="text-quote-results">
               {textQuoteStatus && <div className="success-message">{textQuoteStatus}</div>}
               {textQuoteError && <div className="error-message">{textQuoteError}</div>}
 
@@ -947,11 +969,12 @@ Iwatch ultra 2 49mm 3000¥ 5 pieces`}
                   ))}
                 </div>
               )}
+              </div>
             </form>
 
-            <form className="panel" id="excel-converter" onSubmit={handleExcelConvert}>
+            <form className={`panel${activeTool === "excel-converter" ? "" : " is-hidden"}`} id="excel-converter" onSubmit={handleExcelConvert}>
               <div className="panel-heading">
-                <h3>Excel 文件转换</h3>
+                <h3>表格美金转人民币</h3>
                 <p>先识别候选价格列，确认后在右侧新增人民币价格列并下载新文件。</p>
               </div>
 

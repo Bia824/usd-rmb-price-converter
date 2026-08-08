@@ -31,7 +31,9 @@ const isYearLikeModelNumber = (value: number) =>
 
 const STORAGE_NUMBERS = ["16", "32", "64", "128", "256", "512", "1024"];
 const STORAGE_NUMBER_PATTERN = "(?:16|32|64|128|256|512|1024)";
-const MEMORY_COMBO_PATTERN = "(?:4|6|8|9|10|12|16|18|24)\\s*\\+\\s*(?:64|128|256|512|1024)";
+// Do not include 10 here: in phone quotations, "10+" is commonly a model
+// suffix (for example Samsung 10+) rather than RAM followed by storage.
+const MEMORY_COMBO_PATTERN = "(?:4|6|8|9|12|16|18|24)\\s*\\+\\s*(?:64|128|256|512|1024)";
 
 const isPriceOnlyLine = (value: string) =>
   /^(?:[¥￥]\s*)?\d[\d,]*(?:\.\d+)?\s*(?:[¥￥])?$/.test(value.trim());
@@ -154,6 +156,17 @@ const extractQuantity = (line: string) => {
 };
 
 const extractStorage = (line: string) => {
+  // Suppliers commonly abbreviate 1TB as "1T" and occasionally type "1TBG".
+  // Keep the original matched text for model cleanup, but normalize the output
+  // so Excel always receives the standard capacity label.
+  const oneTerabyte = line.match(/(?:^|[^\d])(1\s*t(?:b(?:g)?)?)(?![A-Za-z])/i);
+  if (oneTerabyte) {
+    return {
+      storage: "1TB",
+      matchedText: oneTerabyte[1],
+    };
+  }
+
   const comboMatch = line.match(new RegExp(`(?:^|[^A-Za-z0-9])(${MEMORY_COMBO_PATTERN}\\s*(?:gb|g|tb)?)\\b`, "i"));
   if (comboMatch) {
     const comboIndex = comboMatch.index ?? 0;
@@ -242,7 +255,7 @@ const inferModel = (line: string, storage: string, storageMatchedText: string, p
   model = removeFirst(model, quantityMatchedText);
   model = removeFirst(model, storageMatchedText);
   model = cleanModelText(model);
-  model = model.replace(/^[\s\-–—]+/g, "").trim();
+  model = model.replace(/^[\s\-–—]+/g, "").replace(/[\s\-–—]+$/g, "").trim();
   model = collapseRepeatedModelSegments(model);
 
   if (/\bipad\b/i.test(line)) {
@@ -285,12 +298,83 @@ export const parseTextQuoteLine = (line: string): ParsedQuoteRow => {
   };
 };
 
+const removeMatchedQuoteParts = (
+  line: string,
+  storageMatchedText: string,
+  priceMatchedText: string,
+  quantityMatchedText: string,
+) =>
+  cleanModelText(
+    removeFirst(
+      removeFirst(removeFirst(line, priceMatchedText), quantityMatchedText),
+      storageMatchedText,
+    ),
+  )
+    .replace(/[\s\-+/:：¥￥$]+/g, " ")
+    .trim();
+
+const isStorageOnlyQuote = (line: string, row: ParsedQuoteRow) => {
+  if (row.price === "" || !row.storage) return false;
+
+  const priceResult = extractPrice(line);
+  const quantityResult = extractQuantity(line);
+  const storageResult = extractStorage(line);
+  return !removeMatchedQuoteParts(
+    line,
+    storageResult.matchedText,
+    priceResult?.matchedText ?? "",
+    quantityResult.matchedText,
+  );
+};
+
+const isModelHeading = (line: string) =>
+  /\b(?:iphone[\w+.-]*|ipad[\w+.-]*|iwatch[\w+.-]*|watch[\w+.-]*|galaxy[\w+.-]*|s\d{1,2}\b|note\d*\b|redmi\b)/i.test(line) &&
+  !/系列|series/i.test(line);
+
+const extractHeadingRequirement = (line: string) => {
+  const battery = line.match(/\b(?:8\d|9\d|100)\s*\+?\s*(?:%\s*)?(?:电池|battery\b)/i);
+  return battery ? normalizeSpaces(battery[0]) : "";
+};
+
+const combineRequirements = (headingRequirement: string, rowRequirement: string) =>
+  Array.from(new Set([headingRequirement, rowRequirement].filter(Boolean))).join(" ");
+
 export const parseTextQuotes = (text: string): TextQuoteParseResult => {
   const rows: ParsedQuoteRow[] = [];
   const skipped: TextQuoteParseResult["skipped"] = [];
 
+  let currentModel = "";
+  let currentRequirement = "";
+
   prepareQuoteLines(text).flatMap(splitQuoteEntries).forEach((line) => {
     const row = parseTextQuoteLine(line.text);
+
+    // Chat quotes often put a model on one line and its capacities/prices on
+    // following lines. Treat that model line as context instead of exporting a
+    // blank-price row, then apply it to capacity-only price lines.
+    if (row.price === "") {
+      if (isModelHeading(line.text)) {
+        currentModel = row.model;
+        return;
+      }
+
+      const headingRequirement = extractHeadingRequirement(line.text);
+      if (headingRequirement) {
+        currentRequirement = headingRequirement;
+        return;
+      }
+
+      rows.push(row);
+      return;
+    }
+
+    if (isStorageOnlyQuote(line.text, row) && currentModel) {
+      row.model = currentModel;
+    } else if (row.model) {
+      currentModel = row.model;
+    }
+
+    row.requirement = combineRequirements(currentRequirement, row.requirement);
     rows.push(row);
   });
 
